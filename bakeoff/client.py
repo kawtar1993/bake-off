@@ -78,6 +78,36 @@ def retry_after_seconds(headers: Mapping[str, str] | httpx.Headers | None) -> fl
 
     return None
 
+
+def _token_count(usage: Any, field: str) -> int:
+    """Integer token count from ``usage``, or ``ValueError`` when the body is unusable."""
+    if usage is None:
+        raise ValueError("response has no usage")
+    value = getattr(usage, field, None)
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError(f"usage.{field} is not a non-negative integer")
+    return value
+
+
+def completion_parts(response: Any) -> tuple[str, int, int]:
+    """Answer text and token counts. ``ValueError`` means the body is malformed."""
+    choices = getattr(response, "choices", None)
+    if not choices:
+        raise ValueError("response has no choices")
+    message = getattr(choices[0], "message", None)
+    if message is None:
+        raise ValueError("response choice has no message")
+    content = getattr(message, "content", None)
+    if content is None:
+        text = ""
+    elif isinstance(content, str):
+        text = content
+    else:
+        raise ValueError("message content is not a string")
+    usage = getattr(response, "usage", None)
+    return text, _token_count(usage, "prompt_tokens"), _token_count(usage, "completion_tokens")
+
+
 class ChatClient:
     def __init__(
         self,
@@ -117,25 +147,35 @@ class ChatClient:
             last_error: Exception | None = None
             retry_headers = None
             try:
+                # model, messages and timeout belong to this call. A params
+                # entry with the same name must not raise TypeError and abort the run.
                 response = self._client.chat.completions.create(
-                    model=model,
-                    messages=[{"role": "user", "content": prompt}],
-                    timeout=self.timeout_s,
-                    **params,
+                    **{
+                        **params,
+                        "model": model,
+                        "messages": [{"role": "user", "content": prompt}],
+                        "timeout": self.timeout_s,
+                    },
                 )
-
-                choice = response.choices[0]
-                usage = response.usage
+                content, input_tokens, output_tokens = completion_parts(response)
 
                 return CallResult(
-                    content=choice.message.content or "",
-                    input_tokens=usage.prompt_tokens,
-                    output_tokens=usage.completion_tokens,
+                    content=content,
+                    input_tokens=input_tokens,
+                    output_tokens=output_tokens,
                     latency_ms=round((time.perf_counter() - start) * 1000.0, 3),
                     attempts=attempt,
                 )
 
-            except (APITimeoutError, APIConnectionError, json.JSONDecodeError, APIResponseValidationError) as error:
+            except (APITimeoutError,
+                    APIConnectionError,
+                    json.JSONDecodeError,
+                    APIResponseValidationError,
+                    ValueError,
+                    IndexError,
+                    AttributeError,
+                    TypeError,
+                    KeyError) as error:
                 last_error = error
 
             except APIStatusError as error:

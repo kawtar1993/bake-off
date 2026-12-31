@@ -61,9 +61,9 @@ def percentile(values: Sequence[float], q: float) -> float:
 
     fraction = rank - lower
 
-    return sorted_values[lower] + fraction * (
+    return round(sorted_values[lower] + fraction * (
         sorted_values[upper] - sorted_values[lower]
-    )
+    ), 3)
 
 
 def cost_usd(input_tokens: int, output_tokens: int, prices: Prices) -> float:
@@ -79,7 +79,7 @@ def aggregate(rows: Sequence[ResultRow], model_ids: Sequence[str]) -> list[Aggre
        success_results = [result for result in results if result.status == "ok"]
        latencies = [result.latency_ms for result in success_results]
        total_cost_usd = sum([result.cost_usd for result in success_results])
-       aggregate_list.append(Aggregate(
+       aggregate = Aggregate(
           model_id = model_id,
           n_ok = len(success_results),
           n_errors = len([result for result in results if result.status == "error"]),
@@ -89,11 +89,12 @@ def aggregate(rows: Sequence[ResultRow], model_ids: Sequence[str]) -> list[Aggre
                                     round(total_cost_usd / len(success_results), COST_DP)
                                     if success_results else None
                                ),
-          total_cost_usd = total_cost_usd,
+          total_cost_usd = round(total_cost_usd, COST_DP),
           mean_quality = (
-                            mean([r.quality_score for r in success_results])
+                            round(mean([r.quality_score for r in success_results]), 2)
                             if success_results else None
                         )
-       ))
+       )
+       aggregate_list.append(aggregate)
     return aggregate_list
 

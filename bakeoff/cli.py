@@ -42,9 +42,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     aggregates = aggregate(rows, [m.id for m in config.models])
     out: Path = args.out
     out.mkdir(parents=True, exist_ok=True)
+    document = build_json(rows, aggregates, config, str(args.prompts))
     write_csv(out / "results.csv", rows)
-    write_json(out / "results.json", build_json(rows, aggregates, config, str(args.prompts)))
-    write_markdown(out / "report.md", rows, aggregates, config)
+    write_json(out / "results.json", document)
+    write_markdown(
+        out / "report.md",
+        rows,
+        aggregates,
+        config,
+        generated_at=str(document["generated_at"]),
+    )
     failed = sum(1 for r in rows if r.status != "ok")
     print(f"bakeoff: {len(rows)} calls, {failed} failed; reports in {out}")
     return 1 if failed else 0

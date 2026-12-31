@@ -2,18 +2,32 @@
 name = "bakeoff"
 version = "0.1.0"
 description = "Model bake-off for the Nordwind Supplies purchasing helpdesk (CognitX AI Academy, Module 1)"
+readme = "README.md"
+authors = [
+    { name = "Kawtar MANCOURI", email = "kmancouri@leyton.com" }
+]
 requires-python = ">=3.12"
-dependencies = ["openai>=3", "pydantic>=2", "pyyaml>=6", "httpx>=0.27"]
-
-[dependency-groups]
-dev = ["pytest>=8", "jsonschema>=4.23", "ruff>=0.6"]
+dependencies = [
+    "fastapi>=0.170.8",
+    "httpx>=0.29.0",
+    "openai>=3.77.0",
+    "pydantic>=2.14.4",
+    "pyyaml>=6.0.5",
+]
 
 [project.scripts]
-bakeoff = "bakeoff.cli:main"
+bake-off = "bake_off:main"
 
-[tool.ruff]
-line-length = 110
-target-version = "py312"
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
 
-[tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP"]
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

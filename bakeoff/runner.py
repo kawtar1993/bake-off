@@ -47,7 +47,7 @@ def run_bakeoff(
         prices = model.prices_usd_per_mtok
         prompt_id=prompt.id
         try:
-          response = client.chat(model, prompt.prompt, params)
+          response = client.chat(model.model, prompt.prompt, params)
           answer = response.content
           key = (prompt_id, model_id)
           input_tokens = response.input_tokens
@@ -73,7 +73,7 @@ def run_bakeoff(
           result_rows.append(ResultRow(
               prompt_id=prompt_id, category=prompt.category, model_id=model_id,
               status="error",
-              latency_ms=0, input_tokens=0, output_tokens=0, cost_usd=0.0,
+              latency_ms=exc.latency_ms, input_tokens=0, output_tokens=0, cost_usd=0.0,
               quality_score=None,
               attempts=getattr(exc, "attempts", 0),
               answer="", error=str(exc)[:500],
