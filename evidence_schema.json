@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "m01-bakeoff-results.schema.json",
+  "title": "Model bake-off results (results/results.json)",
+  "description": "One result per (prompt, model) plus per-model aggregates. Ranges are plausibility bounds, not targets. The runner also checks internal consistency (aggregates recomputed from results, cost = tokens x prices) and the thresholds in rubric.yaml.",
+  "type": "object",
+  "required": ["schema_version", "generated_at", "prompts_file", "n_prompts", "models", "results", "aggregates"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "generated_at": {"type": "string", "format": "date-time", "minLength": 20},
+    "prompts_file": {"type": "string", "minLength": 1},
+    "n_prompts": {"type": "integer", "minimum": 1, "maximum": 1000},
+    "models": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "model", "prices_usd_per_mtok"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "kind": {"enum": ["api", "open_weight"]},
+          "model": {"type": "string", "minLength": 1},
+          "prices_usd_per_mtok": {
+            "type": "object",
+            "required": ["input", "output"],
+            "additionalProperties": false,
+            "properties": {
+              "input": {"type": "number", "minimum": 0, "maximum": 1000},
+              "output": {"type": "number", "minimum": 0, "maximum": 1000}
+            }
+          }
+        }
+      }
+    },
+    "results": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "prompt_id", "category", "model_id", "status", "latency_ms", "input_tokens", "output_tokens",
+          "cost_usd", "quality_score", "attempts", "answer", "error"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "prompt_id": {"$ref": "#/$defs/id"},
+          "category": {"type": "string", "minLength": 1},
+          "model_id": {"$ref": "#/$defs/id"},
+          "status": {"enum": ["ok", "error"]},
+          "latency_ms": {"type": "number", "minimum": 0, "maximum": 600000},
+          "input_tokens": {"type": "integer", "minimum": 0, "maximum": 2000000},
+          "output_tokens": {"type": "integer", "minimum": 0, "maximum": 200000},
+          "cost_usd": {"type": "number", "minimum": 0, "maximum": 50},
+          "quality_score": {"type": ["integer", "null"], "minimum": 1, "maximum": 5},
+          "attempts": {"type": "integer", "minimum": 1, "maximum": 10},
+          "answer": {"type": "string", "maxLength": 2000},
+          "error": {"type": ["string", "null"], "maxLength": 500}
+        },
+        "if": {"properties": {"status": {"const": "ok"}}},
+        "then": {
+          "properties": {
+            "input_tokens": {"minimum": 1},
+            "quality_score": {"type": "integer"},
+            "error": {"type": "null"}
+          }
+        },
+        "else": {
+          "properties": {
+            "quality_score": {"type": "null"},
+            "error": {"type": "string"}
+          }
+        }
+      }
+    },
+    "aggregates": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "model_id", "n_ok", "n_errors", "latency_p50_ms", "latency_p95_ms", "cost_per_task_usd",
+          "total_cost_usd", "mean_quality"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model_id": {"$ref": "#/$defs/id"},
+          "n_ok": {"type": "integer", "minimum": 0},
+          "n_errors": {"type": "integer", "minimum": 0},
+          "latency_p50_ms": {"type": ["number", "null"], "minimum": 0, "maximum": 600000},
+          "latency_p95_ms": {"type": ["number", "null"], "minimum": 0, "maximum": 600000},
+          "cost_per_task_usd": {"type": ["number", "null"], "minimum": 0, "maximum": 50},
+          "total_cost_usd": {"type": "number", "minimum": 0, "maximum": 10000},
+          "mean_quality": {"type": ["number", "null"], "minimum": 1, "maximum": 5}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}
+  }
+}

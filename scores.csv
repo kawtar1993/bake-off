@@ -1,0 +1,6 @@
+prompt_id,model_id,quality_score
+np-01,open-weight-model,1
+np-02,open-weight-model,1
+np-05,api-model,5
+np-12,open-weight-model,1
+np-14,open-weight-model,1

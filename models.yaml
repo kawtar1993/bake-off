@@ -1,0 +1,33 @@
+# Bake-off models. Grading runs both entries against fake-llm (base_url falls back to FAKE_LLM_BASE_URL,
+# then OPENAI_BASE_URL). The part of the model name after "@" selects the scripted answers of the kit's
+# simulator: no key and no paid model needed. Optional: set base_url and model to use a real endpoint.
+#
+# The strings below stay fake-llm model names. The part after "@" only selects the kit's
+# scripted answers. Those answers, token counts and latencies are the simulator's.
+# The dollar figures are separate: public list prices copied on 31 Dec 2026 so the cost
+# column has a sourced rate. They do not mean the simulator ran that provider's model.
+#   API rate: OpenAI GPT-4o standard, $2.50 / $10.00 per 1M tokens.
+#     https://developers.openai.com/api/docs/models/gpt-4o
+#   Open-weight rate: OVHcloud catalog price for gpt-oss-20b, $0.05 / $0.18 per 1M tokens.
+#     https://catalog.endpoints.ai.ovh.net/rest/v1/models_v2
+defaults:
+  timeout_s: 30
+  max_attempts: 4
+  params:
+    temperature: 0
+    max_tokens: 400
+
+models:
+  - id: api-model
+    kind: api
+    model: fake-llm-medium@bakeoff-answers-api
+    base_url: null
+    api_key_env: OPENAI_API_KEY
+    prices_usd_per_mtok: {input: 2.50, output: 10.00}
+
+  - id: open-weight-model
+    kind: open_weight
+    model: fake-llm-small@bakeoff-answers-open-weight
+    base_url: null
+    api_key_env: OPENAI_API_KEY
+    prices_usd_per_mtok: {input: 0.05, output: 0.18}
