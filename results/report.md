@@ -8,7 +8,7 @@ Both entries were answered by the fake-llm simulator. The names below select its
 - open-weight-model (open_weight): `fake-llm-small@bakeoff-answers-open-weight`
 - Endpoint: http://127.0.0.1:8100/v1
 - Hardware: kmancouri-XPS-15-9530, 13th Gen Intel(R) Core(TM) i7-13700H, Linux 6.8.0-155-generic
-- Run timestamp: 2026-12-31T11:22:05.465493+00:00
+- Run timestamp: 2026-12-31T17:25:45.020716+00:00
 - Calls: 40, failed after retries: 0.
 
 ### Prices
@@ -29,8 +29,8 @@ Both entries were answered by the fake-llm simulator. The names below select its
 
 | Model ID | p50 | p95 | Cost per task | Mean quality |
 |---|---:|---:|---:|---:|
-| api-model | 1071.632 | 2262.496 | 0.0004645 | 4.9 |
-| open-weight-model | 349.548 | 2310.197 | 6.36e-06 | 3.5 |
+| api-model | 1071.28 | 2260.564 | 0.0004645 | 4.9 |
+| open-weight-model | 347.827 | 2308.63 | 6.36e-06 | 3.5 |
 
 Mean published score by category. A value from --scores replaces the keyword scorer for that row; every other row is score_answer.
 
@@ -56,8 +56,12 @@ At 1200 tickets a month. The measured bill has no cached tokens and no batch dis
 
 ## Recommendation
 
-Use the API entry for policy answers, extraction, calculation, and any draft or summary that states a decision or a date. Reading the answers shows the open-weight script contradicting the task: it drops the finance director on np-01, allows a first order without the tax certificate on np-02, marks a stopped production line as normal on np-12, and says a 3,500 EUR request was already sent on np-14. On np-05 the API entry correctly says the supplied policy does not cover travel, and the open-weight entry invents a rule.
+api-model has the higher published mean on this run (4.9; open-weight-model at 3.5).
 
-Use the open-weight entry only for cheap, low-stakes classification where a wrong urgency label cannot stop a line. It is the faster typical call (lower p50) and the much cheaper bill, but its p95 is about the same as the API entry, so it does not fix the slow tail a waiting buyer feels. Purchasing data that must stay in the EU would still have to be sent only to an endpoint Nordwind controls; this run did not prove that, because both answers came from the local simulator.
+By category, api-model leads policy_qa (5.0 against 2.6 for open-weight-model); api-model leads extraction (4.5 against 4.0 for open-weight-model); api-model leads classification (5.0 against 3.67 for open-weight-model); api-model leads drafting (5.0 against 3.67 for open-weight-model); summarisation is tied at 5.0; api-model leads calculation (5.0 against 2.0 for open-weight-model).
 
-The table above is this run only, with no warm-up. A gap of a few tens of milliseconds in p95 is not a stable difference until a repeat measures the noise.
+open-weight-model has the lower cost per task (6.36e-06 USD against 0.0004645 USD for api-model).
+
+open-weight-model has the lower p50 (347.827 ms against 1071.28 ms for api-model).
+
+api-model has the lower p95 (2260.564 ms against 2308.63 ms for open-weight-model).

@@ -123,6 +123,83 @@ def _host_description() -> str:
     return f"{platform.node()}, {cpu}, {platform.system()} {platform.release()}"
 
 
+def _recommendation_lines(
+    aggregates: Sequence[Aggregate],
+    category_means: Sequence[tuple[str, Sequence[tuple[str, float]]]],
+) -> list[str]:
+    """State only what this run's aggregates and category means support.
+
+    Prompt readings and constraints such as residency stay out of here: a later run
+    regenerates this file, and those sentences would still be printed if the rows changed.
+    """
+    scored = [item for item in aggregates if item.mean_quality is not None]
+    if len(scored) < 2:
+        return [
+            "Fewer than two entries have a published mean on this run. "
+            "The tables above are the result."
+        ]
+
+    paragraphs: list[str] = []
+    top = max(item.mean_quality for item in scored if item.mean_quality is not None)
+    leaders = [item for item in scored if item.mean_quality == top]
+    if len(leaders) == len(scored):
+        paragraphs.append(f"Published means are tied at {top}.")
+    else:
+        names = ", ".join(item.model_id for item in leaders)
+        verb = "have" if len(leaders) > 1 else "has"
+        rest = "; ".join(
+            f"{item.model_id} at {item.mean_quality}"
+            for item in scored
+            if item.mean_quality != top
+        )
+        paragraphs.append(
+            f"{names} {verb} the higher published mean on this run ({top}; {rest})."
+        )
+
+    parts: list[str] = []
+    for category, means in category_means:
+        if len(means) < 2:
+            continue
+        best = max(value for _, value in means)
+        winners = [model_id for model_id, value in means if value == best]
+        if len(winners) == len(means):
+            parts.append(f"{category} is tied at {best}")
+            continue
+        others = " and ".join(
+            f"{value} for {model_id}"
+            for model_id, value in means
+            if model_id not in winners
+        )
+        parts.append(f"{', '.join(winners)} leads {category} ({best} against {others})")
+    if parts:
+        paragraphs.append("By category, " + "; ".join(parts) + ".")
+
+    def compare(attr: str, label: str, unit: str, *, lower: bool) -> None:
+        present = [item for item in aggregates if getattr(item, attr) is not None]
+        if len(present) < 2:
+            return
+        target = min(getattr(item, attr) for item in present) if lower else max(
+            getattr(item, attr) for item in present
+        )
+        winners = [item for item in present if getattr(item, attr) == target]
+        if len(winners) == len(present):
+            paragraphs.append(f"{label} is tied at {target}{unit}.")
+            return
+        names = ", ".join(item.model_id for item in winners)
+        verb = "have" if len(winners) > 1 else "has"
+        rest = " and ".join(
+            f"{getattr(item, attr)}{unit} for {item.model_id}"
+            for item in present
+            if item not in winners
+        )
+        paragraphs.append(f"{names} {verb} the {label} ({target}{unit} against {rest}).")
+
+    compare("cost_per_task_usd", "lower cost per task", " USD", lower=True)
+    compare("latency_p50_ms", "lower p50", " ms", lower=True)
+    compare("latency_p95_ms", "lower p95", " ms", lower=True)
+    return paragraphs
+
+
 def write_markdown(
     path: Path,
     rows: Sequence[ResultRow],
@@ -218,11 +295,18 @@ def write_markdown(
     for row in rows:
         if row.status == "ok" and row.quality_score is not None:
             by_category[row.category][row.model_id].append(row.quality_score)
+    category_means: list[tuple[str, list[tuple[str, float]]]] = []
     for category in dict.fromkeys(row.category for row in rows):
-        cells = []
-        for item in aggregates:
-            scores = by_category[category][item.model_id]
-            cells.append(f"{round(sum(scores) / len(scores), 2)}" if scores else "")
+        means = [
+            (item.model_id, round(sum(scores) / len(scores), 2))
+            for item in aggregates
+            if (scores := by_category[category][item.model_id])
+        ]
+        category_means.append((category, means))
+        cells = [
+            next((str(value) for model_id, value in means if model_id == item.model_id), "")
+            for item in aggregates
+        ]
         lines.append(f"| {category} | " + " | ".join(cells) + " |")
 
     lines.append("")
@@ -273,28 +357,8 @@ def write_markdown(
 
     lines.append("")
     lines.append("## Recommendation")
-    lines.append("")
-    lines.append(
-        "Use the API entry for policy answers, extraction, calculation, and any draft or summary "
-        "that states a decision or a date. Reading the answers shows the open-weight script "
-        "contradicting the task: it drops the finance director on np-01, allows a first order "
-        "without the tax certificate on np-02, marks a stopped production line as normal on np-12, "
-        "and says a 3,500 EUR request was already sent on np-14. On np-05 the API entry correctly "
-        "says the supplied policy does not cover travel, and the open-weight entry invents a rule."
-    )
-    lines.append("")
-    lines.append(
-        "Use the open-weight entry only for cheap, low-stakes classification where a wrong urgency "
-        "label cannot stop a line. It is the faster typical call (lower p50) and the much cheaper "
-        "bill, but its p95 is about the same as the API entry, so it does not fix the slow tail "
-        "a waiting buyer feels. Purchasing data that must stay in the EU would still have to be "
-        "sent only to an endpoint Nordwind controls; this run did not prove that, because both "
-        "answers came from the local simulator."
-    )
-    lines.append("")
-    lines.append(
-        "The table above is this run only, with no warm-up. A gap of a few tens of milliseconds "
-        "in p95 is not a stable difference until a repeat measures the noise."
-    )
+    for paragraph in _recommendation_lines(aggregates, category_means):
+        lines.append("")
+        lines.append(paragraph)
 
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")

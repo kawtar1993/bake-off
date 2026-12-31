@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
-from bakeoff.config import Prices
+from bakeoff.config import BakeoffConfig, ModelConfig, Prices
 from bakeoff.metrics import ResultRow, aggregate, cost_usd, percentile
+from bakeoff.report import write_markdown
 
 
 def test_percentile_matches_the_published_example() -> None:
@@ -65,3 +68,41 @@ def test_aggregate_is_null_when_every_call_failed() -> None:
     assert failed.total_cost_usd == 0.0
     assert absent.n_ok == 0
     assert absent.n_errors == 0
+
+
+def _row(prompt_id: str, category: str, model_id: str, score: int) -> ResultRow:
+    cost = 0.01 if model_id == "api-model" else 0.0001
+    return ResultRow(prompt_id, category, model_id, "ok", 1.0, 10, 10, cost, score, 1, "answer", None)
+
+
+def test_recommendation_is_recomputed_from_the_run(tmp_path: Path) -> None:
+    config = BakeoffConfig(models=[
+        ModelConfig(id="api-model", kind="api", model="m", prices_usd_per_mtok=Prices(input=2.5, output=10)),
+        ModelConfig(
+            id="open-weight-model",
+            kind="open_weight",
+            model="s",
+            prices_usd_per_mtok=Prices(input=0.05, output=0.18),
+        ),
+    ])
+    rows = [
+        _row("p1", "policy_qa", "api-model", 5),
+        _row("p1", "policy_qa", "open-weight-model", 1),
+        _row("p2", "summarisation", "api-model", 5),
+        _row("p2", "summarisation", "open-weight-model", 5),
+    ]
+    path = tmp_path / "report.md"
+    write_markdown(path, rows, aggregate(rows, ["api-model", "open-weight-model"]), config, generated_at="t")
+    report = path.read_text(encoding="utf-8")
+    recommendation = report.split("## Recommendation", 1)[1]
+    assert "np-01" not in recommendation
+    assert "finance director" not in recommendation
+    assert "tens of milliseconds" not in recommendation
+    assert (
+        "api-model has the higher published mean on this run (5; open-weight-model at 3)."
+        in recommendation
+    )
+    assert "api-model leads policy_qa (5.0 against 1.0 for open-weight-model)" in recommendation
+    assert "summarisation is tied at 5.0" in recommendation
+    assert "open-weight-model has the lower cost per task" in recommendation
+    assert "lower p50 is tied at 1.0 ms." in recommendation
